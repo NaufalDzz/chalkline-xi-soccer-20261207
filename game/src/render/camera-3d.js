@@ -1,16 +1,10 @@
-// True 3D projective broadcast camera with exact perspective projection,
-// ray-ground unprojection, live tracking follow, and 4 cinematic shot presets.
+// CHALKLINE XI V3 — Projective 3D broadcast camera, ground unprojection, & 4 shot presets.
 
 import { PITCH } from '../sim/ball-flight.js';
 
-function norm(x, y, z) {
-  const l = Math.hypot(x, y, z) || 1;
-  return { x: x / l, y: y / l, z: z / l };
-}
-
-function cross(a, b) {
-  return { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x };
-}
+const norm = (x, y, z) => { const l = Math.hypot(x, y, z) || 1; return { x: x / l, y: y / l, z: z / l }; };
+const cross = (a, b) => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 export function buildCameraBasis(cfg) {
   const eye = { x: cfg.camX, y: cfg.camY, z: cfg.camZ };
@@ -18,14 +12,11 @@ export function buildCameraBasis(cfg) {
   const forward = norm(target.x - eye.x, target.y - eye.y, target.z - eye.z);
   const rRaw = cross({ x: 0, y: 0, z: 1 }, forward);
   const right = norm(rRaw.x, rRaw.y, rRaw.z);
-  const up = cross(forward, right);
-  return { eye, target, forward, right, up, focal: cfg.focal || 1100, centerX: cfg.centerX ?? 640, centerY: cfg.centerY ?? 450 };
+  return { eye, target, forward, right, up: cross(forward, right), focal: cfg.focal || 1100, centerX: cfg.centerX ?? 640, centerY: cfg.centerY ?? 450 };
 }
 
 export function projectPoint(wx, wy, wz, cam) {
-  const dx = wx - cam.eye.x;
-  const dy = wy - cam.eye.y;
-  const dz = wz - cam.eye.z;
+  const dx = wx - cam.eye.x, dy = wy - cam.eye.y, dz = wz - cam.eye.z;
   const cz = dx * cam.forward.x + dy * cam.forward.y + dz * cam.forward.z;
   const sc = cam.focal / Math.max(1.2, cz);
   const cx = dx * cam.right.x + dy * cam.right.y + dz * cam.right.z;
@@ -45,38 +36,27 @@ export function unprojectGround(sx, sy, cam) {
 }
 
 export const CAMERA_PRESETS = {
-  // Wide dramatic broadcast cup-final angle showing BOTH 3D goals clearly with minimal bottom apron!
-  cover: { camX: 52.5, camY: 118.5, camZ: 28.5, focusX: 52.5, focusY: 32.5, focusZ: 1.0, focal: 1005, centerX: 640, centerY: 472 },
-  goal: { camX: 75, camY: 60, camZ: 7.8, focusX: 103.5, focusY: 33, focusZ: 2.9, focal: 1180, centerX: 640, centerY: 456 },
-  tactics: { camX: 50, camY: 95, camZ: 20.5, focusX: 51.5, focusY: 34, focusZ: 0.9, focal: 1230, centerX: 430, centerY: 446 },
-  fulltime: { camX: 52.5, camY: 66, camZ: 5.5, focusX: 52.5, focusY: 22, focusZ: 6.1, focal: 1120, centerX: 640, centerY: 256 },
+  cover: { camX: 52.5, camY: 111.5, camZ: 34.5, focusX: 52.5, focusY: 37.4, focusZ: 0.8, focal: 922, centerX: 640, centerY: 462 },
+  goal: { camX: 74.0, camY: 57.5, camZ: 7.3, focusX: 103.8, focusY: 33.4, focusZ: 2.5, focal: 1200, centerX: 640, centerY: 446 },
+  tactics: { camX: 50.5, camY: 94.0, camZ: 22.8, focusX: 51.5, focusY: 35.5, focusZ: 0.8, focal: 1215, centerX: 446, centerY: 440 },
+  fulltime: { camX: 52.5, camY: 64.5, camZ: 5.2, focusX: 52.5, focusY: 22.0, focusZ: 5.8, focal: 1140, centerX: 640, centerY: 274 },
 };
 
 export function updateBroadcastCamera(match, dt) {
-  if (match.isShotPreview && match.shotMode && CAMERA_PRESETS[match.shotMode]) {
-    return buildCameraBasis(CAMERA_PRESETS[match.shotMode]);
-  }
+  if (match.isShotPreview && match.shotMode && CAMERA_PRESETS[match.shotMode]) return buildCameraBasis(CAMERA_PRESETS[match.shotMode]);
   let cfg;
-  if (match.phase === 'fulltime') {
-    cfg = CAMERA_PRESETS.fulltime;
-  } else if (match.phase === 'dilemma' || match.phase === 'tactics') {
-    cfg = { ...CAMERA_PRESETS.tactics, camX: clamp(match.ball.x, 26, 82), focusX: clamp(match.ball.x + 2, 28, 84) };
-  } else if (match.phase === 'goal') {
+  if (match.phase === 'fulltime') cfg = CAMERA_PRESETS.fulltime;
+  else if (match.phase === 'dilemma' || match.phase === 'tactics') cfg = { ...CAMERA_PRESETS.tactics, camX: clamp(match.ball.x, 26, 82), focusX: clamp(match.ball.x + 2, 28, 84) };
+  else if (match.phase === 'goal') {
     const r = match.ball.x > PITCH.w * 0.5;
-    cfg = { camX: r ? 75 : 30, camY: 60, camZ: 8.0, focusX: r ? 103 : 2, focusY: 34, focusZ: 2.8, focal: 1160, centerX: 640, centerY: 456 };
+    cfg = { camX: r ? 74.0 : 31.0, camY: 57.5, camZ: 7.4, focusX: r ? 103.8 : 1.2, focusY: 33.5, focusZ: 2.5, focal: 1190, centerX: 640, centerY: 446 };
   } else {
     const lx = clamp(match.ball.x * 0.55 + PITCH.w * 0.22, 34, 72);
-    const ly = clamp(match.ball.y * 0.40 + PITCH.h * 0.30, 26, 42);
-    cfg = { camX: lx, camY: 118, camZ: 28.5, focusX: lx, focusY: ly, focusZ: 1.0, focal: 1050, centerX: 640, centerY: 454 };
+    const ly = clamp(match.ball.y * 0.40 + PITCH.h * 0.32, 28, 44);
+    cfg = { camX: lx, camY: 112.0, camZ: 34.0, focusX: lx, focusY: ly, focusZ: 0.8, focal: 960, centerX: 640, centerY: 454 };
   }
   const c = match.camera;
   const k = Math.min(1, dt * 4.5);
-  for (const key of ['camX', 'camY', 'camZ', 'focusX', 'focusY', 'focusZ', 'focal', 'centerX', 'centerY']) {
-    c[key] = (c[key] ?? cfg[key]) + (cfg[key] - (c[key] ?? cfg[key])) * k;
-  }
+  for (const key of ['camX','camY','camZ','focusX','focusY','focusZ','focal','centerX','centerY']) c[key] = (c[key] ?? cfg[key]) + (cfg[key] - (c[key] ?? cfg[key])) * k;
   return buildCameraBasis(c);
-}
-
-function clamp(v, lo, hi) {
-  return Math.max(lo, Math.min(hi, v));
 }

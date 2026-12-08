@@ -1,222 +1,102 @@
-// 3D perspective tiered grandstands: stepped concrete terraces, club tifo banners,
-// shoulder-to-shoulder roaring spectators, fluttering hand-held scarves & flags,
-// camera strobe flashes, and unclipped LED perimeter fascia boards.
+// CHALKLINE XI V3 — Multi-tier stadium bowl: concrete decks, glowing vomitories,
+// painterly clustered crowd silhouettes, atmospheric upper haze, & integrated LED.
 
 import { PITCH } from '../sim/ball-flight.js';
 import { projectPoint } from './camera-3d.js';
+import { dot, line, poly, shadeHex } from './draw-utils.js';
+import { drawBalustradeBanners, drawFasciaBoards3D, drawIntegratedRibbonLED } from './stadium-fascia-3d.js';
 
-export function drawCrowdStands3D(ctx, match, cam) {
-  drawStandTier(ctx, match, cam, 'north');
-  drawStandTier(ctx, match, cam, 'east');
-  drawStandTier(ctx, match, cam, 'west');
-}
+export { drawFasciaBoards3D };
+export function drawCrowdStands3D(ctx, match, cam) { for (const s of ['north','east','west']) drawBowlSide(ctx, match, cam, s); }
 
-function drawStandTier(ctx, match, cam, side) {
-  const st = match.stadium;
-  const corners = getStandQuad(side);
+function drawBowlSide(ctx, match, cam, side) {
+  const st = match.stadium, corners = getStandQuad(side);
   const p = corners.map((c) => projectPoint(c.x, c.y, c.z, cam));
   if (p.some((pt) => !pt.visible)) return;
 
   ctx.save();
-  ctx.beginPath();
-  p.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
-  ctx.closePath();
   const grad = ctx.createLinearGradient(p[0].x, p[0].y, p[3].x, p[3].y);
-  grad.addColorStop(0, st.standBack);
-  grad.addColorStop(1, st.standTier);
-  ctx.fillStyle = grad;
-  ctx.fill();
+  grad.addColorStop(0, st.standBack); grad.addColorStop(0.48, st.standTier); grad.addColorStop(1, st.standBack);
+  poly(ctx, p, grad);
 
-  // Stepped concrete terrace benches so there is zero empty dark void
-  const rows = side === 'north' ? 14 : 12;
-  for (let r = 1; r < rows; r++) {
-    const v = r / rows;
-    const a = projectPoint(...Object.values(lerpQuad(corners, 0, v)), cam);
-    const b = projectPoint(...Object.values(lerpQuad(corners, 1, v)), cam);
-    ctx.strokeStyle = r === Math.floor(rows * 0.5) ? 'rgba(248, 212, 128, 0.36)' : 'rgba(255, 255, 255, 0.075)';
-    ctx.lineWidth = r === Math.floor(rows * 0.5) ? 3.5 : 1.5;
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
-    ctx.stroke();
+  const blocks = side === 'north' ? 6 : 4;
+  for (let b = 1; b < blocks; b++) {
+    const u = b / blocks;
+    const sT = projectPoint(...Object.values(lerpQuad(corners, u, 0.04)), cam);
+    const sB = projectPoint(...Object.values(lerpQuad(corners, u, 0.96)), cam);
+    line(ctx, sT.x, sT.y, sB.x, sB.y, st.weather === 'rain' ? 'rgba(130,198,255,0.30)' : 'rgba(255,224,152,0.26)', Math.max(4, sB.scale * 0.34));
+    const vom = projectPoint(...Object.values(lerpQuad(corners, u, 0.66)), cam);
+    if (vom.visible) dot(ctx, vom.x, vom.y, Math.max(4, vom.scale * 0.35), st.weather === 'rain' ? 'rgba(116,196,255,0.32)' : 'rgba(255,214,128,0.30)');
   }
 
-  // Club tifo banners draped cleanly along mid-tier concrete rail
-  const railV = 0.52;
-  for (let b = 0; b < 5; b++) {
-    const u0 = 0.07 + b * 0.19;
-    const u1 = u0 + 0.12;
-    const bPts = [
-      lerpQuad(corners, u0, railV), lerpQuad(corners, u1, railV),
-      lerpQuad(corners, u1, railV + 0.06), lerpQuad(corners, u0, railV + 0.06),
-    ].map((pt) => projectPoint(pt.x, pt.y, pt.z, cam));
-    ctx.fillStyle = b % 2 === 0 ? 'rgba(186, 42, 30, 0.85)' : 'rgba(26, 62, 128, 0.85)';
-    ctx.beginPath();
-    bPts.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
-    ctx.closePath();
-    ctx.fill();
-  }
+  drawPainterlyCrowd(ctx, match, cam, corners, side, 0, 5, 11, true);
+  const hazeG = ctx.createLinearGradient(p[0].x, p[0].y, p[3].x, p[3].y);
+  hazeG.addColorStop(0, st.standHaze || 'rgba(24,18,36,0.50)'); hazeG.addColorStop(0.5, st.standHaze || 'rgba(24,18,36,0.28)'); hazeG.addColorStop(1, 'rgba(0,0,0,0)');
+  poly(ctx, [lerpQuad(corners,0,0),lerpQuad(corners,1,0),lerpQuad(corners,1,0.48),lerpQuad(corners,0,0.48)].map((pt) => projectPoint(pt.x, pt.y, pt.z, cam)), hazeG);
 
-  // Shoulder-to-shoulder dense overlapping packed stadium crowd
-  const cols = side === 'north' ? 104 : 62;
-  const excite = match.crowdExcitement || 0.32;
-  const t = match.time || 0;
-
-  for (let r = 0; r < rows; r++) {
-    const v = (r + 0.45) / rows;
-    for (let c = 0; c < cols; c++) {
-      if (c % 22 === 11) continue; // crisp concrete stairwell aisles
-      const u = (c + 0.5 + ((r % 2) * 0.36 - 0.18)) / cols;
-      const hash = (r * 37 + c * 19 + (side === 'east' ? 11 : 3)) % 31;
-      const pt = lerpQuad(corners, u, v);
-      const jump = excite > 0.55 ? Math.abs(Math.sin(t * 9 + hash * 0.7)) * (0.55 + excite * 0.65) : Math.sin(t * 2.2 + hash) * 0.1;
-      const sp = projectPoint(pt.x, pt.y, pt.z + jump, cam);
-      if (!sp.visible || sp.x < -25 || sp.x > 1305 || sp.y < -20 || sp.y > 820) continue;
-
-      const s = Math.max(3.2, sp.scale * 0.62);
-      const jersey = st.crowdColors[hash % st.crowdColors.length];
-      ctx.fillStyle = jersey;
-      ctx.beginPath();
-      ctx.ellipse(sp.x, sp.y + s * 0.34, s * 1.05, s * 0.86, 0, Math.PI, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = hash % 3 === 0 ? '#e5be9b' : hash % 3 === 1 ? '#b87f58' : '#7b4d33';
-      ctx.beginPath();
-      ctx.arc(sp.x, sp.y - s * 0.36, s * 0.44, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Attached hand-held fluttering team scarves & waving corner flags (NO floating eyebrows!)
-      if (excite > 0.58 && hash % 6 === 0) {
-        ctx.strokeStyle = jersey;
-        ctx.lineWidth = Math.max(1.4, s * 0.22);
-        ctx.beginPath();
-        ctx.moveTo(sp.x - s * 0.55, sp.y + s * 0.05);
-        ctx.lineTo(sp.x - s * 0.85, sp.y - s * 0.88);
-        ctx.moveTo(sp.x + s * 0.55, sp.y + s * 0.05);
-        ctx.lineTo(sp.x + s * 0.85, sp.y - s * 0.88);
-        ctx.stroke();
-
-        // Striped team scarf stretched between both raised hands
-        ctx.strokeStyle = hash % 2 === 0 ? '#e03e2d' : '#f5be48';
-        ctx.lineWidth = Math.max(2.0, s * 0.34);
-        ctx.beginPath();
-        ctx.moveTo(sp.x - s * 0.92, sp.y - s * 0.88);
-        ctx.lineTo(sp.x + s * 0.92, sp.y - s * 0.88);
-        ctx.stroke();
-        ctx.strokeStyle = '#fff5db';
-        ctx.setLineDash([s * 0.32, s * 0.28]);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      } else if (excite > 0.65 && hash % 13 === 1) {
-        // Waving club flag on pole rising out of cheering crowd
-        ctx.strokeStyle = '#e8e4dc';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(sp.x + s * 0.5, sp.y);
-        ctx.lineTo(sp.x + s * 0.6, sp.y - s * 2.5);
-        ctx.stroke();
-        ctx.fillStyle = hash % 2 === 0 ? '#e63e2e' : '#f7c544';
-        ctx.beginPath();
-        ctx.moveTo(sp.x + s * 0.6, sp.y - s * 2.5);
-        ctx.lineTo(sp.x + s * 2.1, sp.y - s * 2.1);
-        ctx.lineTo(sp.x + s * 0.6, sp.y - s * 1.55);
-        ctx.closePath();
-        ctx.fill();
-      }
-      if (excite > 0.45 && hash === Math.floor((t * 8 + r * 5) % 31)) {
-        ctx.fillStyle = 'rgba(255, 250, 224, 0.92)';
-        ctx.beginPath();
-        ctx.arc(sp.x, sp.y - s * 0.5, s * 0.82, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  }
+  drawIntegratedRibbonLED(ctx, match, cam, corners, lerpQuad);
+  drawPainterlyCrowd(ctx, match, cam, corners, side, 6, 11, 11, false);
+  drawBalustradeBanners(ctx, cam, corners, side, lerpQuad);
   ctx.restore();
 }
 
-export function drawFasciaBoards3D(ctx, match, cam) {
-  const st = match.stadium;
-  const segs = st.banners;
-  const segW = PITCH.w / segs.length;
-  ctx.save();
-  for (let i = 0; i < segs.length; i++) {
-    const x0 = i * segW;
-    const x1 = (i + 1) * segW;
-    const zTop = match.trophyLift ? 2.15 : 1.55;
-    const zBot = match.trophyLift ? 0.55 : 0;
-    const pts = [
-      projectPoint(x0, -4.6, zTop, cam), projectPoint(x1, -4.6, zTop, cam),
-      projectPoint(x1, -4.6, zBot, cam), projectPoint(x0, -4.6, zBot, cam),
-    ];
-    if (!pts[0].visible || !pts[1].visible) continue;
-    ctx.fillStyle = i === 1 || i === 4 ? '#8c231b' : i === 3 ? '#18366e' : st.fasciaBg;
-    ctx.beginPath();
-    pts.forEach((pt, k) => (k === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(245, 198, 92, 0.52)';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
+function drawPainterlyCrowd(ctx, match, cam, corners, side, rStart, rEnd, totalRows, isUpper) {
+  const st = match.stadium, cols = side === 'north' ? 112 : 66, excite = match.crowdExcitement || 0.34, t = match.time || 0;
+  const aisleStep = Math.floor(cols / (side === 'north' ? 6 : 4));
 
-    const segLen = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-    const mid = projectPoint((x0 + x1) * 0.5, -4.6, (zTop + zBot) * 0.5, cam);
-    if (segLen > 82 && pts[0].x >= 12 && pts[1].x <= 1268) {
-      ctx.fillStyle = '#f8efd9';
-      ctx.font = `800 ${Math.max(8, Math.min(13, Math.round(mid.scale * 0.80)))}px "Trebuchet MS", sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(segs[i], mid.x, mid.y);
-    } else if (i === 4 && pts[1].x > 110 && pts[1].x < 340) {
-      // Crisp non-clipped club crest bar on far-left Shot 2 end board
-      ctx.fillStyle = '#ffe28f';
-      ctx.font = '800 11px "Trebuchet MS", sans-serif';
-      ctx.textAlign = 'right';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('STADIUM VALE · 1898', pts[1].x - 12, (pts[1].y + pts[2].y) * 0.5);
+  for (let r = rStart; r < rEnd; r++) {
+    const v = (r + 0.5) / totalRows;
+    const a = projectPoint(...Object.values(lerpQuad(corners, 0, v + 0.04)), cam);
+    const b = projectPoint(...Object.values(lerpQuad(corners, 1, v + 0.04)), cam);
+    line(ctx, a.x, a.y, b.x, b.y, 'rgba(0,0,0,0.34)', 2.2);
+    const cL = projectPoint(...Object.values(lerpQuad(corners, 0.01, v - 0.02)), cam);
+    const cR = projectPoint(...Object.values(lerpQuad(corners, 0.99, v - 0.02)), cam);
+    line(ctx, cL.x, cL.y, cR.x, cR.y, isUpper ? 'rgba(18,16,26,0.55)' : 'rgba(24,20,30,0.46)', Math.max(4, cL.scale * 0.48));
+
+    for (let c = 0; c < cols; c++) {
+      if (c > 2 && c < cols - 2 && c % aisleStep === 0) continue;
+      const hash = (r * 41 + c * 23 + (side === 'east' ? 17 : side === 'west' ? 7 : 3)) % 37;
+      const u = (c + 0.5 + ((r % 2) * 0.38 - 0.19) + ((hash % 7) - 3) * 0.11) / cols;
+      const pt = lerpQuad(corners, u, v);
+      const jump = excite > 0.52 ? Math.abs(Math.sin(t * 8.5 + hash * 0.8)) * (0.34 + excite * 0.50) : Math.sin(t * 2.0 + hash) * 0.07;
+      const sp = projectPoint(pt.x, pt.y, pt.z + jump + ((hash % 5) - 2) * 0.11, cam);
+      if (!sp.visible || sp.x < -20 || sp.x > 1300 || sp.y < -20 || sp.y > 760) continue;
+
+      const s = Math.max(2.6, Math.min(9.2, sp.scale * (isUpper ? 0.42 : 0.52))), wS = 0.86 + (hash % 4) * 0.11;
+      const jersey = st.crowdColors[hash % st.crowdColors.length];
+      ctx.fillStyle = isUpper ? shadeHex(jersey, 0.62) : shadeHex(jersey, 0.90);
+      ctx.beginPath();
+      ctx.moveTo(sp.x - s * wS, sp.y + s * 0.72);
+      ctx.quadraticCurveTo(sp.x - s * wS, sp.y - s * 0.10, sp.x - s * 0.44, sp.y - s * 0.24);
+      ctx.lineTo(sp.x + s * 0.44, sp.y - s * 0.24);
+      ctx.quadraticCurveTo(sp.x + s * wS, sp.y - s * 0.10, sp.x + s * wS, sp.y + s * 0.72);
+      ctx.closePath(); ctx.fill();
+
+      ctx.fillStyle = isUpper ? '#7a6252' : hash % 3 === 0 ? '#d8b18e' : hash % 3 === 1 ? '#a87450' : '#6c442e';
+      ctx.beginPath(); ctx.ellipse(sp.x, sp.y - s * 0.52, s * 0.34, s * 0.38, 0, 0, Math.PI * 2); ctx.fill();
+
+      if (!isUpper && excite > 0.58 && hash % 9 === 0) {
+        line(ctx, sp.x - s * 0.48, sp.y - s * 0.1, sp.x - s * 0.80, sp.y - s * 1.05, jersey, Math.max(1.2, s * 0.20));
+        line(ctx, sp.x + s * 0.48, sp.y - s * 0.1, sp.x + s * 0.80, sp.y - s * 1.05, jersey, Math.max(1.2, s * 0.20));
+        ctx.strokeStyle = hash % 2 === 0 ? '#e64232' : '#f7c544'; ctx.lineWidth = Math.max(1.7, s * 0.28);
+        ctx.beginPath(); ctx.moveTo(sp.x - s * 0.88, sp.y - s * 1.04); ctx.quadraticCurveTo(sp.x, sp.y - s * 1.24, sp.x + s * 0.88, sp.y - s * 1.04); ctx.stroke();
+      } else if (excite > 0.65 && hash % 19 === 2) {
+        line(ctx, sp.x + s * 0.38, sp.y, sp.x + s * 0.52, sp.y - s * 2.2, '#efe9dc', 1.1);
+        poly(ctx, [{ x: sp.x + s * 0.52, y: sp.y - s * 2.2 }, { x: sp.x + s * 1.9, y: sp.y - s * 1.8 }, { x: sp.x + s * 0.52, y: sp.y - s * 1.4 }], hash % 2 === 0 ? '#e63e2e' : '#f7c544');
+      }
+      if (excite > 0.44 && r !== 6 && hash === Math.floor((t * 9 + r * 5) % 37)) dot(ctx, sp.x, sp.y - s * 0.6, s * 0.68, 'rgba(255,252,232,0.92)');
     }
   }
-  const ePts = [
-    projectPoint(PITCH.w + 5.8, -5, 1.4, cam), projectPoint(PITCH.w + 5.8, PITCH.h + 5, 1.4, cam),
-    projectPoint(PITCH.w + 5.8, PITCH.h + 5, 0, cam), projectPoint(PITCH.w + 5.8, -5, 0, cam),
-  ];
-  if (ePts.every((pt) => pt.visible)) {
-    ctx.fillStyle = '#7d1f18';
-    ctx.beginPath();
-    ePts.forEach((pt, k) => (k === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(248, 204, 96, 0.5)';
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-  }
-  ctx.restore();
 }
 
 function getStandQuad(side) {
-  if (side === 'north') {
-    return [
-      { x: -16, y: -22, z: 16.5 }, { x: PITCH.w + 16, y: -22, z: 16.5 },
-      { x: PITCH.w + 12, y: -5.5, z: 1.5 }, { x: -12, y: -5.5, z: 1.5 },
-    ];
-  }
-  if (side === 'east') {
-    return [
-      { x: PITCH.w + 22, y: -14, z: 15.5 }, { x: PITCH.w + 22, y: PITCH.h + 14, z: 15.5 },
-      { x: PITCH.w + 6.4, y: PITCH.h + 6, z: 1.4 }, { x: PITCH.w + 6.4, y: -6, z: 1.4 },
-    ];
-  }
-  return [
-    { x: -22, y: PITCH.h + 14, z: 15.5 }, { x: -22, y: -14, z: 15.5 },
-    { x: -6.4, y: -6, z: 1.4 }, { x: -6.4, y: PITCH.h + 6, z: 1.4 },
-  ];
+  if (side === 'north') return [{ x: -18, y: -23, z: 16.2 }, { x: PITCH.w + 18, y: -23, z: 16.2 }, { x: PITCH.w + 13, y: -5.0, z: 1.4 }, { x: -13, y: -5.0, z: 1.4 }];
+  if (side === 'east') return [{ x: PITCH.w + 22, y: -14, z: 15.2 }, { x: PITCH.w + 22, y: PITCH.h + 14, z: 15.2 }, { x: PITCH.w + 6.2, y: PITCH.h + 6, z: 1.35 }, { x: PITCH.w + 6.2, y: -6, z: 1.35 }];
+  return [{ x: -22, y: PITCH.h + 14, z: 15.2 }, { x: -22, y: -14, z: 15.2 }, { x: -6.2, y: -6, z: 1.35 }, { x: -6.2, y: PITCH.h + 6, z: 1.35 }];
 }
 
 function lerpQuad(q, u, v) {
-  const tx = q[0].x + (q[1].x - q[0].x) * u;
-  const ty = q[0].y + (q[1].y - q[0].y) * u;
-  const tz = q[0].z + (q[1].z - q[0].z) * u;
-  const bx = q[3].x + (q[2].x - q[3].x) * u;
-  const by = q[3].y + (q[2].y - q[3].y) * u;
-  const bz = q[3].z + (q[2].z - q[3].z) * u;
+  const tx = q[0].x + (q[1].x - q[0].x) * u, ty = q[0].y + (q[1].y - q[0].y) * u, tz = q[0].z + (q[1].z - q[0].z) * u;
+  const bx = q[3].x + (q[2].x - q[3].x) * u, by = q[3].y + (q[2].y - q[3].y) * u, bz = q[3].z + (q[2].z - q[3].z) * u;
   return { x: tx + (bx - tx) * v, y: ty + (by - ty) * v, z: tz + (bz - tz) * v };
 }

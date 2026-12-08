@@ -1,14 +1,9 @@
-// 3D parabolic + Magnus-spin ball physics, turf bounce, and goal-frame / net collisions.
+// 3D parabolic + Magnus-spin ball physics, turf bounce, & goal-frame / net collisions.
 
 export const PITCH = {
   w: 105, h: 68, goalMinY: 28.4, goalMaxY: 39.6, goalDepth: 3.6, crossbarZ: 2.75,
   penDepth: 16.5, penHalfW: 18.0, sixDepth: 6.0, sixHalfW: 9.2, centerR: 9.15,
 };
-
-const GRAVITY = 15.8;
-const GROUND_DRAG = 1.65;
-const AIR_DRAG = 0.28;
-const MAGNUS_ACCEL = 0.44;
 
 export function createBall() {
   return {
@@ -18,82 +13,68 @@ export function createBall() {
   };
 }
 
-export function resetBallCenter(ball) {
-  Object.assign(ball, {
+export function resetBallCenter(b) {
+  Object.assign(b, {
     x: PITCH.w * 0.5, y: PITCH.h * 0.5, z: 0, vx: 0, vy: 0, vz: 0, spin: 0,
     ownerId: null, passTargetId: null, passOrigin: null, kind: 'loose', peakZ: 0, trail: [], inGoalSide: null,
   });
 }
 
-export function stepBallPhysics(ball, dt, events) {
-  if (ball.ownerId !== null) {
-    if (ball.trail.length > 0) ball.trail.shift();
-    return;
+export function stepBallPhysics(b, dt, events) {
+  if (b.ownerId !== null) { if (b.trail.length > 0) b.trail.shift(); return; }
+  const spd = Math.hypot(b.vx, b.vy);
+  if (Math.abs(b.spin) > 0.05 && spd > 2.5) {
+    const f = b.spin * spd * 0.44 * (b.z > 0.08 ? 1.0 : 0.35);
+    b.vx += (-b.vy / spd) * f * dt;
+    b.vy += (b.vx / spd) * f * dt;
+    b.spin *= Math.exp(-0.55 * dt);
   }
-  const speedXY = Math.hypot(ball.vx, ball.vy);
-  if (Math.abs(ball.spin) > 0.05 && speedXY > 2.5) {
-    const curveForce = ball.spin * speedXY * MAGNUS_ACCEL * (ball.z > 0.08 ? 1.0 : 0.35);
-    ball.vx += (-ball.vy / speedXY) * curveForce * dt;
-    ball.vy += (ball.vx / speedXY) * curveForce * dt;
-    ball.spin *= Math.exp(-0.55 * dt);
-  }
-  ball.vz -= GRAVITY * dt;
-  ball.x += ball.vx * dt;
-  ball.y += ball.vy * dt;
-  ball.z += ball.vz * dt;
-  if (ball.z > ball.peakZ) ball.peakZ = ball.z;
+  b.vz -= 15.8 * dt;
+  b.x += b.vx * dt;
+  b.y += b.vy * dt;
+  b.z += b.vz * dt;
+  if (b.z > b.peakZ) b.peakZ = b.z;
 
-  if (ball.z <= 0) {
-    ball.z = 0;
-    if (ball.vz < -2.2) { ball.vz = -ball.vz * 0.54; ball.vx *= 0.90; ball.vy *= 0.90; }
-    else ball.vz = 0;
-    const drag = Math.exp(-GROUND_DRAG * dt);
-    ball.vx *= drag;
-    ball.vy *= drag;
+  if (b.z <= 0) {
+    b.z = 0;
+    if (b.vz < -2.2) { b.vz = -b.vz * 0.54; b.vx *= 0.90; b.vy *= 0.90; } else b.vz = 0;
+    const d = Math.exp(-1.65 * dt);
+    b.vx *= d; b.vy *= d;
   } else {
-    const drag = Math.exp(-AIR_DRAG * dt);
-    ball.vx *= drag;
-    ball.vy *= drag;
+    const d = Math.exp(-0.28 * dt);
+    b.vx *= d; b.vy *= d;
   }
-  ball.rollAngle += Math.hypot(ball.vx, ball.vy) * dt * 0.55;
+  b.rollAngle += Math.hypot(b.vx, b.vy) * dt * 0.55;
 
-  if (speedXY > 3.5 || ball.z > 0.12) {
-    ball.trail.push({ x: ball.x, y: ball.y, z: ball.z, kind: ball.kind, spin: ball.spin });
-    if (ball.trail.length > 26) ball.trail.shift();
-  } else if (ball.trail.length > 0) ball.trail.shift();
+  if (spd > 3.5 || b.z > 0.12) {
+    b.trail.push({ x: b.x, y: b.y, z: b.z, kind: b.kind, spin: b.spin });
+    if (b.trail.length > 26) b.trail.shift();
+  } else if (b.trail.length > 0) b.trail.shift();
 
-  if (ball.y < 1.0) { ball.y = 1.0; ball.vy = Math.abs(ball.vy) * 0.65; }
-  else if (ball.y > PITCH.h - 1.0) { ball.y = PITCH.h - 1.0; ball.vy = -Math.abs(ball.vy) * 0.65; }
-
-  resolveGoalLines(ball, events);
+  if (b.y < 1.0) { b.y = 1.0; b.vy = Math.abs(b.vy) * 0.65; }
+  else if (b.y > PITCH.h - 1.0) { b.y = PITCH.h - 1.0; b.vy = -Math.abs(b.vy) * 0.65; }
+  resolveGoalLines(b, events);
 }
 
-function resolveGoalLines(ball, events) {
-  const inMouthY = ball.y > PITCH.goalMinY + 0.3 && ball.y < PITCH.goalMaxY - 0.3;
-  const nearPostY = Math.abs(ball.y - PITCH.goalMinY) < 0.55 || Math.abs(ball.y - PITCH.goalMaxY) < 0.55;
+function resolveGoalLines(b, events) {
+  const inMouth = b.y > PITCH.goalMinY + 0.3 && b.y < PITCH.goalMaxY - 0.3;
+  const post = Math.abs(b.y - PITCH.goalMinY) < 0.55 || Math.abs(b.y - PITCH.goalMaxY) < 0.55;
 
-  for (const [isRight, lineX, dir, team, side] of [[true, PITCH.w, 1, 0, 'right'], [false, 0, -1, 1, 'left']]) {
-    if (isRight ? ball.x < lineX : ball.x > lineX) continue;
-    if (inMouthY && ball.z <= PITCH.crossbarZ) {
-      if (!ball.inGoalSide) {
-        ball.inGoalSide = side;
-        events.push({ type: 'goal', scoringTeam: team, side, x: ball.x, y: ball.y, z: ball.z });
-      }
-      const backX = lineX + dir * (PITCH.goalDepth - 0.35);
-      if (isRight ? ball.x > backX : ball.x < backX) {
-        ball.x = backX;
-        ball.vx = -dir * Math.abs(ball.vx) * 0.22;
-        ball.vy *= 0.45;
-      }
-      ball.y = Math.max(PITCH.goalMinY + 0.35, Math.min(PITCH.goalMaxY - 0.35, ball.y));
-    } else if ((nearPostY && ball.z <= PITCH.crossbarZ + 0.25) || (inMouthY && Math.abs(ball.z - PITCH.crossbarZ) < 0.32)) {
-      ball.x = lineX - dir * 0.4;
-      ball.vx = -dir * Math.abs(ball.vx) * 0.62;
-      ball.vy += (ball.y - PITCH.h * 0.5) * 0.4;
-      events.push({ type: 'woodwork', side, x: lineX, y: ball.y, z: ball.z });
+  for (const [isR, lx, dir, team, side] of [[true, PITCH.w, 1, 0, 'right'], [false, 0, -1, 1, 'left']]) {
+    if (isR ? b.x < lx : b.x > lx) continue;
+    if (inMouth && b.z <= PITCH.crossbarZ) {
+      if (!b.inGoalSide) { b.inGoalSide = side; events.push({ type: 'goal', scoringTeam: team, side, x: b.x, y: b.y, z: b.z }); }
+      const backX = lx + dir * (PITCH.goalDepth - 0.35);
+      if (isR ? b.x > backX : b.x < backX) { b.x = backX; b.vx = -dir * Math.abs(b.vx) * 0.22; b.vy *= 0.45; }
+      b.y = Math.max(PITCH.goalMinY + 0.35, Math.min(PITCH.goalMaxY - 0.35, b.y));
+    } else if ((post && b.z <= PITCH.crossbarZ + 0.25) || (inMouth && Math.abs(b.z - PITCH.crossbarZ) < 0.32)) {
+      b.x = lx - dir * 0.4;
+      b.vx = -dir * Math.abs(b.vx) * 0.62;
+      b.vy += (b.y - PITCH.h * 0.5) * 0.4;
+      events.push({ type: 'woodwork', side, x: lx, y: b.y, z: b.z });
     } else {
-      ball.x = lineX - dir * 0.5;
-      ball.vx = -dir * Math.abs(ball.vx) * 0.48;
+      b.x = lx - dir * 0.5;
+      b.vx = -dir * Math.abs(b.vx) * 0.48;
     }
   }
 }

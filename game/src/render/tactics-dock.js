@@ -1,154 +1,58 @@
-// Compact right-docked translucent 65' TOUCHLINE GAMBLE panel (right 33% only so left
-// 66%+ remains a live rain-slicked floodlit stadium!) + bold bottom-left scale strip.
+// CHALKLINE XI V3 — Dark-smoked-glass 30% right-docked 65' TOUCHLINE GAMBLE TV card.
 
 import { TOUCHLINE_DILEMMAS } from '../data/cup-dilemmas.js';
+import { box, txt } from './draw-utils.js';
 
-export function drawTacticsDock(ctx, match, width, height) {
-  const dilemma = TOUCHLINE_DILEMMAS[0];
-  const dockW = 418;
-  const dockX = width - dockW - 18;
-  const dockY = 16;
-  const dockH = height - 32;
-
+export function drawTacticsDock(ctx, match, w, h) {
+  const dil = TOUCHLINE_DILEMMAS[0], dW = 374, dX = w - dW - 14, dY = 14, dH = h - 28;
   ctx.save();
-  drawScaleStrip(ctx, 18, height - 52, dockX - 36);
+  box(ctx, 14, h - 48, dX - 28, 34, 9, 'rgba(9,17,32,0.86)', 'rgba(116,188,255,0.56)', 1.4);
+  txt(ctx, '11v11  ·  32 CLUBS  ·  6 STADIUMS  ·  8 FORMATIONS  ·  24 PLAYS  ·  CUP & SEASON', 14 + (dX - 28) * 0.5, h - 30.5, 13.5, '#eef6ff', 'center');
 
-  const bg = ctx.createLinearGradient(dockX, dockY, dockX, dockY + dockH);
-  bg.addColorStop(0, 'rgba(11, 20, 36, 0.90)');
-  bg.addColorStop(1, 'rgba(9, 15, 28, 0.94)');
-  ctx.fillStyle = bg;
-  ctx.beginPath();
-  ctx.roundRect(dockX, dockY, dockW, dockH, 14);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(118, 186, 255, 0.65)';
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  const bg = ctx.createLinearGradient(dX, dY, dX, dY + dH);
+  bg.addColorStop(0, 'rgba(9,17,32,0.90)'); bg.addColorStop(1, 'rgba(6,12,24,0.95)');
+  box(ctx, dX, dY, dW, dH, 13, bg, 'rgba(116,190,255,0.62)', 1.8);
+  txt(ctx, "65' TOUCHLINE GAMBLE", dX + 16, dY + 15, 19, '#ffd85c', 'left', 'top');
+  txt(ctx, 'PICK 1 OF 3  ·  [A / B / C] OR CLICK', dX + 16, dY + 40, 11.5, '#a4d0ff', 'left', 'top', 800);
 
-  ctx.fillStyle = '#f8c84b';
-  ctx.font = '900 19px "Trebuchet MS", sans-serif';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillText("65' TOUCHLINE GAMBLE", dockX + 18, dockY + 18);
+  const cX = dX + dW - 102;
+  box(ctx, cX, dY + 14, 88, 28, 7, 'rgba(217,54,38,0.94)');
+  txt(ctx, 'RESUME [P]', cX + 44, dY + 28.5, 11, '#ffffff', 'center');
+  match.uiHitboxes.push({ id: 'close-tactics', x: cX, y: dY + 14, w: 88, h: 28 });
 
-  ctx.fillStyle = '#a8d1ff';
-  ctx.font = '800 12.5px "Trebuchet MS", sans-serif';
-  ctx.fillText('PICK 1 OF 3  ·  PRESS [A / B / C] OR CLICK', dockX + 18, dockY + 44);
+  const cardX = dX + 14, cardW = dW - 28, cardH = 196, firstY = dY + 68, glyphs = ['↗','⚡','⛨'];
+  dil.choices.forEach((ch, idx) => {
+    const cy = firstY + idx * (cardH + 14), sel = match.activeDilemmaChoice && match.activeDilemmaChoice.id === ch.id;
+    const acc = idx === 0 ? '#f55846' : idx === 1 ? '#f8c346' : '#38d48b';
+    const cBg = ctx.createLinearGradient(cardX, cy, cardX + cardW, cy + cardH);
+    cBg.addColorStop(0, sel ? 'rgba(36,52,80,0.98)' : 'rgba(18,32,56,0.94)'); cBg.addColorStop(1, 'rgba(10,19,36,0.96)');
+    box(ctx, cardX, cy, cardW, cardH, 10, cBg, sel ? '#ffd85c' : acc, sel ? 2.6 : 1.7);
+    box(ctx, cardX + 4, cy + 12, 5, cardH - 24, 3, acc);
+    box(ctx, cardX + 16, cy + 14, 42, 42, 8, acc);
+    txt(ctx, ch.key, cardX + 37, cy + 35.5, 23, idx === 1 ? '#17140d' : '#ffffff', 'center');
+    txt(ctx, `${glyphs[idx]} ${ch.badge}`, cardX + 68, cy + 13, 11.5, acc, 'left', 'top');
+    txt(ctx, ch.title, cardX + 68, cy + 29, 18.5, '#ffffff', 'left', 'top');
+    wrapWords(ch.summary, 38).slice(0, 2).forEach((ln, li) => txt(ctx, ln, cardX + 18, cy + 68 + li * 17, 12.5, '#cce0f8', 'left', 'top', 700));
 
-  const closeX = dockX + dockW - 114;
-  ctx.fillStyle = 'rgba(217, 54, 38, 0.94)';
-  ctx.beginPath();
-  ctx.roundRect(closeX, dockY + 16, 98, 30, 7);
-  ctx.fill();
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 11.5px "Trebuchet MS", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('RESUME [P]', closeX + 49, dockY + 31.5);
-  match.uiHitboxes.push({ id: 'close-tactics', x: closeX, y: dockY + 16, w: 98, h: 30 });
-
-  const cardX = dockX + 16;
-  const cardW = dockW - 32;
-  const cardH = 192;
-  const firstY = dockY + 76;
-
-  dilemma.choices.forEach((choice, idx) => {
-    const cy = firstY + idx * (cardH + 16);
-    const isSel = match.activeDilemmaChoice && match.activeDilemmaChoice.id === choice.id;
-    const accent = idx === 0 ? '#e64735' : idx === 1 ? '#f5b83d' : '#32ba7c';
-
-    ctx.fillStyle = isSel ? 'rgba(250, 240, 215, 0.98)' : 'rgba(247, 242, 230, 0.96)';
-    ctx.beginPath();
-    ctx.roundRect(cardX, cy, cardW, cardH, 11);
-    ctx.fill();
-    ctx.strokeStyle = isSel ? '#f8c84b' : accent;
-    ctx.lineWidth = isSel ? 3 : 2;
-    ctx.stroke();
-
-    ctx.fillStyle = accent;
-    ctx.beginPath();
-    ctx.roundRect(cardX + 12, cy + 14, 44, 44, 8);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 24px "Trebuchet MS", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(choice.key, cardX + 34, cy + 37);
-
-    ctx.fillStyle = accent;
-    ctx.font = '900 11.5px "Trebuchet MS", sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillText(choice.badge, cardX + 68, cy + 14);
-
-    ctx.fillStyle = '#141821';
-    ctx.font = '900 19px "Trebuchet MS", sans-serif';
-    ctx.fillText(choice.title, cardX + 68, cy + 31);
-
-    ctx.fillStyle = '#2d3545';
-    ctx.font = '700 13px "Trebuchet MS", sans-serif';
-    wrapWords(choice.summary, 42).slice(0, 2).forEach((ln, li) => ctx.fillText(ln, cardX + 14, cy + 72 + li * 18));
-
-    const chipW = (cardW - 40) / 3;
-    choice.metrics.forEach((m, mi) => {
-      const mx = cardX + 12 + mi * (chipW + 8);
-      const my = cy + 122;
-      ctx.fillStyle = m.tone === 'good' ? '#124f38' : '#7d1e1e';
-      ctx.beginPath();
-      ctx.roundRect(mx, my, chipW, 54, 7);
-      ctx.fill();
-      ctx.fillStyle = m.tone === 'good' ? '#92f7c8' : '#ffc0bb';
-      ctx.font = '800 11px "Trebuchet MS", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(m.label, mx + chipW * 0.5, my + 8);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '900 19px "Trebuchet MS", sans-serif';
-      ctx.fillText(m.val, mx + chipW * 0.5, my + 26);
+    const chipW = (cardW - 44) / 3;
+    ch.metrics.forEach((m, mi) => {
+      const mx = cardX + 16 + mi * (chipW + 7), my = cy + 122, good = m.tone === 'good';
+      box(ctx, mx, my, chipW, 56, 7, good ? 'rgba(18,116,78,0.95)' : 'rgba(146,30,34,0.95)', good ? 'rgba(128,250,194,0.65)' : 'rgba(255,146,138,0.65)', 1.3);
+      txt(ctx, m.label, mx + chipW * 0.5, my + 12, 10.5, good ? '#b4ffdc' : '#ffd2cd', 'center');
+      txt(ctx, m.val, mx + chipW * 0.5, my + 37, 21, '#ffffff', 'center');
     });
-
     match.uiHitboxes.push({ id: `dilemma-${idx}`, x: cardX, y: cy, w: cardW, h: cardH });
   });
 
-  const footY = firstY + 3 * (cardH + 16) + 4;
-  ctx.fillStyle = 'rgba(120, 186, 255, 0.16)';
-  ctx.beginPath();
-  ctx.roundRect(cardX, footY, cardW, 48, 8);
-  ctx.fill();
-  ctx.fillStyle = '#e4f2ff';
-  ctx.font = '800 13px "Trebuchet MS", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('WET TURF · HIGH PRESS TURNOVER ZONE · STAMINA 52%', cardX + cardW * 0.5, footY + 24);
+  const fY = firstY + 3 * (cardH + 14) + 2;
+  box(ctx, cardX, fY, cardW, 44, 8, 'rgba(116,188,255,0.16)', 'rgba(116,188,255,0.36)', 1);
+  txt(ctx, `WET TURF · PRESS TRAP ACTIVE · STAMINA ${Math.round(match.lineStamina || 52)}%`, cardX + cardW * 0.5, fY + 22, 12, '#e8f4ff', 'center', 'middle', 800);
   ctx.restore();
 }
 
-function wrapWords(text, maxChars) {
-  const out = [];
-  let line = '';
-  for (const w of text.split(' ')) {
-    if ((line + ' ' + w).trim().length > maxChars && line) {
-      out.push(line);
-      line = w;
-    } else {
-      line = (line + ' ' + w).trim();
-    }
-  }
-  if (line) out.push(line);
+function wrapWords(text, max) {
+  const out = []; let ln = '';
+  for (const w of text.split(' ')) { if ((ln + ' ' + w).trim().length > max && ln) { out.push(ln); ln = w; } else ln = (ln + ' ' + w).trim(); }
+  if (ln) out.push(ln);
   return out;
-}
-
-function drawScaleStrip(ctx, x, y, w) {
-  ctx.save();
-  ctx.fillStyle = 'rgba(10, 18, 34, 0.88)';
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, 38, 10);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(116, 184, 255, 0.58)';
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
-  ctx.fillStyle = '#f2f8ff';
-  ctx.font = '900 15.5px "Trebuchet MS", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('11v11 SQUADS  ·  16 CLUBS  ·  4 STADIUMS  ·  18 PLAYS  ·  CUP & SEASON', x + w * 0.5, y + 19.5);
-  ctx.restore();
 }

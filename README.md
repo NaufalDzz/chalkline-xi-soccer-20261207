@@ -9,8 +9,8 @@ Tactical 2.5D/3D projective broadcast 11v11 soccer built for MakeFun (`best-socc
 > **SHAPE THE TRIANGLE — ONE-TOUCH PASSES CHARGE RISING CURL · OVER-PRESSING BREAKS YOUR LINE**
 
 ## Core Gameplay & Features
-- **True 2.5D Broadcast Perspective Stadiums:** Projective 3D camera (`camera-3d.js`) across 4 distinct venues (`STADIUM VALE` golden-hour twilight, `IRONWORKS ARENA` rain-slicked floodlit night, `SOLARIS BOWL` sunlit championship trophy lift, and `HARBOR TERRACE` coastal dusk).
-- **11v11 Full Squads & Real Content Scale:** 22 players on the pitch, 16 original fictional clubs, 4 live formations (`[1] 4-3-3`, `[2] 4-4-2`, `[3] 4-2-3-1`, `[4] 3-5-2`), 18 tactical plays, 16-club Continental Cup (`R16 -> QF -> SF -> FINAL`), and 65' Touchline Gamble (`[A / B / C]`).
+- **True 2.5D Broadcast Perspective Stadiums:** Projective 3D camera (`camera-3d.js`) across 6 distinct venues (`STADIUM VALE`, `IRONWORKS ARENA`, `SOLARIS BOWL`, `HARBOR TERRACE`, `FROSTHOLM ARENA`, and `EMBERFIELD PARK`) with cantilevered truss roofs, integrated upper-tier LED ribbons, and volumetric floodlights.
+- **11v11 Full Squads & Real Content Scale:** 22 articulated players on the pitch, 32 original clubs across 2 divisions, 8 live formations (`[1–8]`), 24 named tactical plays, 32-Club Continental Cup (`R32 -> R16 -> QF -> SF -> FINAL`), Extra-Time & Penalties, and 65' Touchline Gamble (`[A / B / C]`).
 - **Chalk Passing Triangles & Rising Magnus Curl:** Chain one-touch passes (`J`/RMB) to trace glowing chalk triangles on mowed turf, charging Curve (`×3`) for rising lofted shots (`Space`/LMB) that bend past diving goalkeepers into a physically bulging 3D goal net.
 - **Stamina-Gated High Press:** Hold `K` to trigger double-pressing traps at the cost of Team Line Stamina; switch players with `Q`/`Tab`, cycle stadiums with `V`, open tactics with `P`, mute Web Audio with `M`, and start a rematch with `R`.
 

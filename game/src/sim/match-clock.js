@@ -1,5 +1,5 @@
-// Match clock (00:00 -> 90:00 + stoppage), 65' tactical dilemma trigger,
-// full-time transition with trophy lift, goal celebration events, confetti physics, and Match Grade.
+// Match clock (00:00 -> 90:00 + stoppage, plus Extra-Time 120' & Penalties if tied),
+// 65' tactical dilemma trigger, trophy lift, confetti physics, and Match Grade.
 
 import { recordFinalResult } from '../data/cup-dilemmas.js';
 import { resetBallCenter } from './ball-flight.js';
@@ -23,69 +23,67 @@ export function stepMatchClock(match, dt, events) {
     events.push({ type: 'dilemma-open' });
     return;
   }
-
-  if (currMin !== prevMin && currMin % 5 === 0 && currMin <= 90) {
-    match.staminaHistory.push({
-      min: currMin,
-      home: Math.round(match.lineStamina),
-      away: Math.round(match.awayLineStamina),
-    });
+  if (currMin !== prevMin && currMin % 5 === 0 && currMin <= 120) {
+    match.staminaHistory.push({ min: currMin, home: Math.round(match.lineStamina), away: Math.round(match.awayLineStamina) });
   }
 
-  if (match.clockMinutes >= 90 + match.stoppageMinutes) {
-    match.clockMinutes = 90;
+  const endLimit = match.inExtraTime ? 120 + match.stoppageMinutes : 90 + match.stoppageMinutes;
+  if (match.clockMinutes >= endLimit) {
+    if (!match.inExtraTime && match.scoreHome === match.scoreAway) {
+      match.inExtraTime = true;
+      match.clockMinutes = 90;
+      match.bannerText = 'EXTRA TIME · 30 MIN';
+      match.bannerTimer = 2.6;
+      events.push({ type: 'dilemma-open' });
+      return;
+    }
+    const pens = match.scoreHome === match.scoreAway ? resolvePenaltyShootout(match) : null;
+    match.penaltyResult = pens;
+    match.clockMinutes = match.inExtraTime ? 120 : 90;
     match.phase = 'fulltime';
     match.trophyLift = true;
     spawnGoalConfetti(match, 0, true);
-    recordFinalResult(match.cup, match.ladder, match.scoreHome, match.scoreAway);
+    recordFinalResult(match.cup, match.ladder, match.scoreHome, match.scoreAway, pens);
     events.push({ type: 'fulltime' });
   }
+}
+
+function resolvePenaltyShootout(match) {
+  const edge = (match.stats.homeXG >= match.stats.awayXG ? 1 : 0) + (match.triangle.completedTriangles >= 3 ? 1 : 0);
+  return { home: edge > 0 ? 5 : 4, away: edge > 0 ? 4 : 3 };
 }
 
 export function handleMatchEvents(match, events, audio, onKickoffReset) {
   for (const ev of events) {
     if (ev.type === 'pass' && audio) audio.playKick(0.55);
     if (ev.type === 'triangle' && audio) audio.playTriangleChime(ev.chain);
-    if (ev.type === 'shot') {
-      match.crowdExcitement = Math.min(0.85, match.crowdExcitement + 0.35);
-      if (audio) audio.playKick(1.0);
-    }
+    if (ev.type === 'shot') { match.crowdExcitement = Math.min(0.88, match.crowdExcitement + 0.35); if (audio) audio.playKick(1.0); }
     if (ev.type === 'woodwork' && audio) audio.playWoodwork();
     if (ev.type === 'save' && audio) audio.playCrowdSwell(0.45);
     if (ev.type === 'dilemma-open' && audio) audio.playWhistle('short');
     if (ev.type === 'fulltime' && audio) audio.playWhistle('full');
 
     if (ev.type === 'goal') {
-      if (ev.scoringTeam === 0) match.scoreHome += 1;
-      else match.scoreAway += 1;
+      if (ev.scoringTeam === 0) match.scoreHome += 1; else match.scoreAway += 1;
       if (match.activeShotRecord) match.activeShotRecord.goal = true;
-
       match.phase = 'goal';
       match.goalCelebrationTimer = 3.2;
       match.crowdExcitement = 1.0;
       match.netRipple[ev.side] = 1.0;
       match.netRipple.hitY = ev.y;
       match.netRipple.hitZ = ev.z;
-
       const club = ev.scoringTeam === 0 ? match.homeClub : match.awayClub;
       match.goalBanner = {
-        team: ev.scoringTeam,
-        clubShort: club.short,
+        team: ev.scoringTeam, clubShort: club.short,
         scorer: match.activeShotRecord ? match.activeShotRecord.scorer : '#10 FENWICK',
         minute: Math.max(1, Math.floor(match.clockMinutes)),
-        peakZ: match.activeShotRecord ? match.activeShotRecord.peakZ : 2.4,
-        curlDeg: match.activeShotRecord ? match.activeShotRecord.curlDeg : 34,
+        peakZ: match.activeShotRecord ? match.activeShotRecord.peakZ : 2.6,
+        curlDeg: match.activeShotRecord ? match.activeShotRecord.curlDeg : 36,
         chain: match.activeShotRecord ? match.activeShotRecord.chain : 3,
       };
       spawnGoalConfetti(match, ev.scoringTeam, false);
-
-      if (audio) {
-        audio.playNetSwish();
-        audio.playCrowdSwell(1.0);
-        audio.playWhistle('goal');
-      }
+      if (audio) { audio.playNetSwish(); audio.playCrowdSwell(1.0); audio.playWhistle('goal'); }
     }
-
     if (ev.type === 'kickoff-reset') {
       match.phase = 'play';
       match.goalBanner = null;
@@ -96,28 +94,19 @@ export function handleMatchEvents(match, events, audio, onKickoffReset) {
 }
 
 export function spawnGoalConfetti(match, team, isTrophy = false) {
-  const palette = isTrophy
-    ? ['#f8c642', '#fff4cc', '#e64533', '#ffffff', '#ffd966', '#f79f44']
-    : team === 0
-      ? ['#e64533', '#f7eedc', '#f5be48', '#ff7b52', '#fff7e8']
-      : ['#224ea1', '#ebbd4b', '#e2ecff', '#5d92eb', '#fff7e8'];
+  const palette = isTrophy ? ['#f8c642','#fff4cc','#e64533','#ffffff','#ffd966','#f79f44']
+    : team === 0 ? ['#e64533','#f7eedc','#f5be48','#ff7b52','#fff7e8']
+    : ['#224ea1','#ebbd4b','#e2ecff','#5d92eb','#fff7e8'];
   match.confetti = [];
-  const count = isTrophy ? 140 : 135;
+  const count = isTrophy ? 150 : 140;
   for (let i = 0; i < count; i++) {
-    const x = ((i * 89 + (i % 7) * 31) % 1240) + 20;
-    const y = isTrophy ? 36 + ((i * 37) % 305) : 64 + ((i * 53) % 520);
-    const vx = (((i * 19) % 11) - 5) * 18;
-    const vy = isTrophy ? 16 + (i % 26) : 12 + (i % 30);
     match.confetti.push({
-      x,
-      y,
-      vx,
-      vy,
-      rot: i * 0.47,
-      vrot: ((i % 9) - 4) * 2.6,
-      w: 8 + (i % 7),
-      h: 4 + (i % 4),
-      color: palette[i % palette.length],
+      x: ((i * 89 + (i % 7) * 31) % 1240) + 20,
+      y: isTrophy ? 36 + ((i * 37) % 340) : 60 + ((i * 53) % 520),
+      vx: (((i * 19) % 11) - 5) * 18,
+      vy: (isTrophy ? 16 : 12) + (i % 28),
+      rot: i * 0.47, vrot: ((i % 9) - 4) * 2.6,
+      w: 8 + (i % 7), h: 4 + (i % 4), color: palette[i % palette.length],
     });
   }
 }
@@ -132,20 +121,20 @@ export function updateConfetti(match, dt) {
   }
 }
 
-export function formatMatchClock(clockMinutes, stoppageMinutes) {
-  if (clockMinutes >= 90 && stoppageMinutes > 0) {
-    const extraMin = Math.floor(clockMinutes - 90);
-    const extraSec = Math.floor(((clockMinutes - 90) - extraMin) * 60);
-    return { main: '90:00', extra: `+${extraMin}:${String(extraSec).padStart(2, '0')}` };
+export function formatMatchClock(clockMinutes, stoppageMinutes, inExtraTime = false) {
+  const cap = inExtraTime ? 120 : 90;
+  if (clockMinutes >= cap && stoppageMinutes > 0) {
+    const m = Math.floor(clockMinutes - cap);
+    const s = Math.floor(((clockMinutes - cap) - m) * 60);
+    return { main: `${cap}:00`, extra: `+${m}:${String(s).padStart(2, '0')}` };
   }
-  const mins = Math.floor(Math.min(90, clockMinutes));
-  const secs = Math.floor((clockMinutes - Math.floor(clockMinutes)) * 60);
-  return { main: `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`, extra: '' };
+  const m = Math.floor(Math.min(cap, clockMinutes));
+  const s = Math.floor((clockMinutes - Math.floor(clockMinutes)) * 60);
+  return { main: `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`, extra: '' };
 }
 
 export function computeMatchGrade(match) {
-  const gd = match.scoreHome - match.scoreAway;
-  const raw = 70 + gd * 9 + match.triangle.completedTriangles * 3.5 + (match.stats.homeXG - match.stats.awayXG) * 6;
+  const raw = 70 + (match.scoreHome - match.scoreAway) * 9 + match.triangle.completedTriangles * 3.5 + (match.stats.homeXG - match.stats.awayXG) * 6;
   if (raw >= 92) return { grade: 'A+', verdict: 'CHALKLINE MASTERCLASS' };
   if (raw >= 84) return { grade: 'A', verdict: 'CLINICAL TRIANGLE PLAY' };
   if (raw >= 75) return { grade: 'B+', verdict: 'COMPOSED CUP VICTORY' };
