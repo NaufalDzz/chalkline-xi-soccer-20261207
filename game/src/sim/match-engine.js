@@ -1,80 +1,42 @@
-// Central match state creation and fixed-step coordinator connecting ball flight,
-// pass triangles, press stamina, curved shooting, keeper dives, AI, and clock events.
+// Central 11v11 match state creation & fixed-step coordinator connecting 3D ball flight,
+// chalk pass triangles, press stamina, curved shooting, keeper dives, AI, and camera tracking.
 
 import { getClubById } from '../data/clubs.js';
+import { getStadiumById } from '../data/stadiums.js';
 import { getFormation, getMirroredAnchor } from '../data/tactics.js';
 import { createCupBracket, createLeagueLadder } from '../data/cup-dilemmas.js';
 import { PITCH, createBall, stepBallPhysics } from './ball-flight.js';
-import {
-  createTriangleState,
-  giveBallToPlayer,
-  launchPass,
-  resolveBallControlAndTackles,
-  stepTriangleDecay,
-} from './pass-triangle.js';
+import { createTriangleState, giveBallToPlayer, launchPass, resolveBallControlAndTackles, stepTriangleDecay } from './pass-triangle.js';
 import { findSecondPresser, getStaminaPaceFactor, stepPressAndStamina } from './press-stamina.js';
 import { executeCurvedShot, stepGoalkeepers } from './shot-keeper.js';
-import { autoSelectControlledPlayer, findBestPassTarget, stepTeammateAndOpponentAI } from './team-ai.js';
+import { autoSelectControlledPlayer, cycleControlledPlayer, findBestPassTarget, stepTeammateAndOpponentAI } from './team-ai.js';
 import { handleMatchEvents, stepMatchClock, updateConfetti } from './match-clock.js';
 
-export function createMatchState(seed = 1) {
+export function createMatchState(seed = 1, stadiumId = 'vale') {
   const match = {
-    seed,
-    time: 0,
-    phase: 'play',
-    isShotPreview: false,
-    homeClub: getClubById('vale'),
-    awayClub: getClubById('harbor'),
-    homeFormationIndex: 1,
-    awayFormationIndex: 0,
+    seed, time: 0, phase: 'play', isShotPreview: false, shotMode: null,
+    stadium: getStadiumById(stadiumId),
+    homeClub: getClubById('vale'), awayClub: getClubById('harbor'),
+    homeFormationIndex: 1, awayFormationIndex: 0,
     tacticalMods: { curlMult: 1.0, passAssist: 1.0, pressEfficiency: 1.0, counterRisk: 1.0 },
-    scoreHome: 0,
-    scoreAway: 0,
-    clockMinutes: 0,
-    stoppageMinutes: 2,
-    players: [],
-    ball: createBall(),
-    triangle: createTriangleState(),
-    controlledId: 'h-4',
-    secondPresserId: 'h-2',
-    highlightedTargetId: 'h-5',
-    shotCharge: 0,
-    chargingShot: false,
-    activePress: false,
-    pressHeat: 0,
-    lineStamina: 92,
-    awayLineStamina: 90,
-    lineExposed: false,
-    dilemmaResolved: false,
-    activeDilemmaChoice: null,
-    goalCelebrationTimer: 0,
-    goalBanner: null,
-    bannerText: '',
-    bannerTimer: 0,
-    crowdExcitement: 0.16,
-    confetti: [],
-    netRipple: { left: 0, right: 0, hitY: PITCH.h * 0.5, hitZ: 1.8 },
-    cup: createCupBracket(),
-    ladder: createLeagueLadder(),
-    shotLog: [],
-    activeShotRecord: null,
+    scoreHome: 0, scoreAway: 0, clockMinutes: 0, stoppageMinutes: 2,
+    players: [], ball: createBall(), triangle: createTriangleState(),
+    controlledId: 'h-7', secondPresserId: 'h-5', highlightedTargetId: 'h-10',
+    shotCharge: 0, chargingShot: false, activePress: false, pressHeat: 0,
+    lineStamina: 92, awayLineStamina: 90, lineExposed: false,
+    dilemmaResolved: false, activeDilemmaChoice: null,
+    goalCelebrationTimer: 0, goalBanner: null, bannerText: '', bannerTimer: 0,
+    crowdExcitement: 0.24, confetti: [], trophyLift: false,
+    netRipple: { left: 0, right: 0, hitY: PITCH.h * 0.5, hitZ: 1.9 },
+    camera: { camX: 60, camY: 108, camZ: 23, focusX: 64, focusY: 32, focusZ: 1, focal: 1140, centerX: 640, centerY: 452 },
+    cup: createCupBracket(), ladder: createLeagueLadder(),
+    shotLog: [], activeShotRecord: null,
     staminaHistory: [{ min: 0, home: 100, away: 100 }],
-    stats: {
-      homePasses: 0,
-      awayPasses: 0,
-      homeTurnovers: 0,
-      homeShots: 0,
-      awayShots: 0,
-      homeXG: 0,
-      awayXG: 0,
-      homePossessionSec: 1,
-      awayPossessionSec: 1,
-    },
+    stats: { homePasses: 0, awayPasses: 0, homeTurnovers: 0, homeShots: 0, awayShots: 0, homeXG: 0, awayXG: 0, homePossessionSec: 1, awayPossessionSec: 1 },
     uiHitboxes: [],
   };
-
   spawnTeams(match);
-  giveBallToPlayer(match, match.players.find((p) => p.id === 'h-4'));
+  giveBallToPlayer(match, match.players.find((p) => p.id === 'h-7'));
   return match;
 }
 
@@ -84,27 +46,14 @@ export function spawnTeams(match) {
   const awayForm = getFormation(match.awayFormationIndex);
   const addTeam = (club, team, form, facing) => {
     club.squad.forEach((member, idx) => {
-      const a = getMirroredAnchor(form.anchors[idx], team);
+      const a = getMirroredAnchor(form.anchors[idx] || form.anchors[5], team);
       match.players.push({
         id: `${team === 0 ? 'h' : 'a'}-${idx}`,
-        team,
-        slotIndex: idx,
-        ...member,
-        x: a.x * PITCH.w,
-        y: a.y * PITCH.h,
-        vx: 0,
-        vy: 0,
-        facing,
-        stamina: team === 0 ? 94 : 92,
-        stridePhase: idx * 1.2,
-        kickCooldown: 0,
-        kickAnim: 0,
-        diveTimer: 0,
-        diveDir: 0,
-        diveVy: 0,
-        isPressing: false,
-        celebrating: false,
-        slumped: false,
+        team, slotIndex: idx, ...member,
+        x: a.x * PITCH.w, y: a.y * PITCH.h, zOffset: 0, vx: 0, vy: 0, facing,
+        stamina: team === 0 ? 94 : 92, stridePhase: idx * 1.15,
+        kickCooldown: 0, kickAnim: 0, diveTimer: 0, diveDir: 0, diveVy: 0,
+        isPressing: false, celebrating: false, slumped: false, armsUp: false,
       });
     });
   };
@@ -116,15 +65,16 @@ export function stepMatch(match, input, dt, audio) {
   const cdt = Math.min(0.05, dt);
   match.time += cdt;
   if (match.bannerTimer > 0) match.bannerTimer = Math.max(0, match.bannerTimer - cdt);
-  match.netRipple.left = Math.max(0, match.netRipple.left - cdt * 1.4);
-  match.netRipple.right = Math.max(0, match.netRipple.right - cdt * 1.4);
+  match.netRipple.left = Math.max(0, match.netRipple.left - cdt * 1.1);
+  match.netRipple.right = Math.max(0, match.netRipple.right - cdt * 1.1);
   updateConfetti(match, cdt);
 
   const events = [];
   stepMatchClock(match, cdt, events);
   const resetAfterGoal = () => {
     spawnTeams(match);
-    giveBallToPlayer(match, match.players.find((p) => p.id === 'h-4'));
+    giveBallToPlayer(match, match.players.find((p) => p.id === 'h-7'));
+    match.controlledId = 'h-7';
   };
 
   if (match.phase === 'goal') {
@@ -134,21 +84,25 @@ export function stepMatch(match, input, dt, audio) {
     return;
   }
   if (match.phase !== 'play') {
-    match.crowdExcitement = Math.max(0.15, match.crowdExcitement - cdt * 0.4);
+    match.crowdExcitement = Math.max(0.22, match.crowdExcitement - cdt * 0.35);
     return;
   }
 
-  match.crowdExcitement = Math.max(0.18, match.crowdExcitement - cdt * 0.35);
+  match.crowdExcitement = Math.max(0.22, match.crowdExcitement - cdt * 0.3);
   if (input.formationRequest !== null) {
     match.homeFormationIndex = input.formationRequest;
     input.formationRequest = null;
+  }
+  if (input.switchRequested) {
+    input.switchRequested = false;
+    cycleControlledPlayer(match);
   }
 
   match.secondPresserId = findSecondPresser(match);
   stepPressAndStamina(match, input, cdt);
   stepTriangleDecay(match.triangle, cdt);
 
-  const controlled = match.players.find((p) => p.id === match.controlledId) || match.players[4];
+  const controlled = match.players.find((p) => p.id === match.controlledId) || match.players[7];
   stepControlledPlayer(match, controlled, input, cdt, events);
 
   const aiActions = [];
@@ -174,13 +128,12 @@ export function stepMatch(match, input, dt, audio) {
   const aimLen = Math.hypot(aimDx, aimDy) || 1;
   const bestMate = findBestPassTarget(match, controlled, aimDx / aimLen, aimDy / aimLen);
   match.highlightedTargetId = bestMate ? bestMate.id : null;
-
   handleMatchEvents(match, events, audio, resetAfterGoal);
 }
 
 function stepControlledPlayer(match, p, input, dt, events) {
-  const moveSpeed = (10.6 + (p.pace - 75) * 0.16) * getStaminaPaceFactor(p.stamina);
-  const pressBoost = match.activePress ? 1.12 : 1.0;
+  const moveSpeed = (10.8 + (p.pace - 75) * 0.16) * getStaminaPaceFactor(p.stamina);
+  const pressBoost = match.activePress ? 1.14 : 1.0;
   let mx = input.moveX;
   let my = input.moveY;
   const len = Math.hypot(mx, my);
@@ -205,16 +158,14 @@ function stepControlledPlayer(match, p, input, dt, events) {
     match.ball.vy = p.vy;
     if (input.passPressed) {
       input.passPressed = false;
-      const target =
-        match.players.find((pl) => pl.id === match.highlightedTargetId) ||
-        findBestPassTarget(match, p, Math.cos(p.facing), Math.sin(p.facing));
+      const target = match.players.find((pl) => pl.id === match.highlightedTargetId) || findBestPassTarget(match, p, Math.cos(p.facing), Math.sin(p.facing));
       if (target) launchPass(match, p, target, events);
     }
     if (input.shootHeld) {
       match.chargingShot = true;
       match.shotCharge = Math.min(1, match.shotCharge + dt * 1.55);
     } else if (match.chargingShot) {
-      const aimY = input.pointerActive ? input.aimWorldY : p.y + Math.sin(p.facing) * 14;
+      const aimY = input.pointerActive ? input.aimWorldY : p.y + Math.sin(p.facing) * 12;
       executeCurvedShot(match, p, Math.max(0.35, match.shotCharge), PITCH.w, aimY);
       match.chargingShot = false;
       match.shotCharge = 0;

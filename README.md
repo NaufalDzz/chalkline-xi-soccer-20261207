@@ -1,34 +1,19 @@
-# CHALKLINE XI
+# CHALKLINE XI — Broadcast 11v11 Edition
 
 [![MakeFun Competition](https://make.fun/badge/best-soccer-game-20261207-1600.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
 [![Live Rank](https://make.fun/badge/best-soccer-game-20261207-1600/NaufalDzz/chalkline-xi-soccer-20261207/rank.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
 [![Reward](https://make.fun/badge/best-soccer-game-20261207-1600/NaufalDzz/chalkline-xi-soccer-20261207/reward.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
 
-**CHALKLINE XI** is an original tactical floodlit 6v6 browser soccer game built as pure static ES modules with zero external requests and zero build step.
+Tactical 2.5D/3D projective broadcast 11v11 soccer built for MakeFun (`best-soccer-game-20261207-1600`) as pure static ES modules with zero external requests and zero build step.
 
-> **SHAPE THE TRIANGLE — ONE-TOUCH PASSES CHARGE CURVE · OVER-PRESSING DRAINS THE LINE**
+> **SHAPE THE TRIANGLE — ONE-TOUCH PASSES CHARGE RISING CURL · OVER-PRESSING BREAKS YOUR LINE**
 
-## Core Mechanics
-- **Chalk Passing Triangles (`×1 / ×2 / ×3 ONE-TOUCH`)**: Threading consecutive passes between teammates sketches glowing chalk triangles on the mowed pitch and charges your Curve / Loft multiplier for rising top-corner curlers.
-- **Active Press & Team Line Stamina**: Hold `K` or `E` for high press + second-man press to win turnovers high up the pitch—at the risk of draining per-player stamina rings and opening counter lanes behind your backline.
-- **3D Parabolic & Magnus Ball Flight**: Rising shots climb cleanly above their turf shadow with curved golden arcs, diving keepers, and rippling 3D goal nets.
-- **Animated Stadium Crowd**: Four-sided golden-hour floodlit terraces physically leap, wave scarves, pop camera flashes, and launch ticker-tape when the ball crosses the goal line.
-- **65' Touchline Tactical Decision Card (`PICK 1 OF 3`) & Cup Mode**: Live formation shapes (`1` `2-2-1`, `2` `1-3-1`, `3` `3-1-1`), 18 tactical plans, an 8-club Knockout Cup bracket, 6-match League Ladder, and Full-Time (`90:00`) Debrief Charts.
+## Core Gameplay & Features
+- **True 2.5D Broadcast Perspective Stadiums:** Projective 3D camera (`camera-3d.js`) across 4 distinct venues (`STADIUM VALE` golden-hour twilight, `IRONWORKS ARENA` rain-slicked floodlit night, `SOLARIS BOWL` sunlit championship trophy lift, and `HARBOR TERRACE` coastal dusk).
+- **11v11 Full Squads & Real Content Scale:** 22 players on the pitch, 16 original fictional clubs, 4 live formations (`[1] 4-3-3`, `[2] 4-4-2`, `[3] 4-2-3-1`, `[4] 3-5-2`), 18 tactical plays, 16-club Continental Cup (`R16 -> QF -> SF -> FINAL`), and 65' Touchline Gamble (`[A / B / C]`).
+- **Chalk Passing Triangles & Rising Magnus Curl:** Chain one-touch passes (`J`/RMB) to trace glowing chalk triangles on mowed turf, charging Curve (`×3`) for rising lofted shots (`Space`/LMB) that bend past diving goalkeepers into a physically bulging 3D goal net.
+- **Stamina-Gated High Press:** Hold `K` to trigger double-pressing traps at the cost of Team Line Stamina; switch players with `Q`/`Tab`, cycle stadiums with `V`, open tactics with `P`, mute Web Audio with `M`, and start a rematch with `R`.
 
-## Controls
-- `WASD` / Arrow Keys: Move active player
-- `Space` / Left Mouse Button (hold & release): Charge rising curved shot
-- `J` / `Shift` / Right Mouse Button: Thread pass to highlighted teammate run-lane
-- `K` / `E`: Active Press + Second-Man Press
-- `1` / `2` / `3`: Switch live formation (`2-2-1`, `1-3-1`, `3-1-1`)
-- `P`: Touchline Tactics & 8-Club Cup Board
-- `R`: Rematch · `M`: Mute procedural Web Audio
-
-## Local Run & Hand-In
-```bash
-node serve.ts
-# Open http://localhost:8080
-
-mkdir -p /tmp/soccer_out
-MAKEFUN_OUTPUT_DIR=/tmp/soccer_out node main.ts
-```
+## Running Locally
+- `node serve.ts` serves `game/` locally (`?shot=cover|goal|tactics|fulltime&seed=1` for deterministic views).
+- `node main.ts` packages `game/`, `screenshots/`, and deterministic `dossier.json` into `/output` (or `MAKEFUN_OUTPUT_DIR`).

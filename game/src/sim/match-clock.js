@@ -1,5 +1,5 @@
 // Match clock (00:00 -> 90:00 + stoppage), 65' tactical dilemma trigger,
-// full-time transition, goal celebration events, confetti physics, and Match Grade.
+// full-time transition with trophy lift, goal celebration events, confetti physics, and Match Grade.
 
 import { recordFinalResult } from '../data/cup-dilemmas.js';
 import { resetBallCenter } from './ball-flight.js';
@@ -35,6 +35,8 @@ export function stepMatchClock(match, dt, events) {
   if (match.clockMinutes >= 90 + match.stoppageMinutes) {
     match.clockMinutes = 90;
     match.phase = 'fulltime';
+    match.trophyLift = true;
+    spawnGoalConfetti(match, 0, true);
     recordFinalResult(match.cup, match.ladder, match.scoreHome, match.scoreAway);
     events.push({ type: 'fulltime' });
   }
@@ -45,7 +47,7 @@ export function handleMatchEvents(match, events, audio, onKickoffReset) {
     if (ev.type === 'pass' && audio) audio.playKick(0.55);
     if (ev.type === 'triangle' && audio) audio.playTriangleChime(ev.chain);
     if (ev.type === 'shot') {
-      match.crowdExcitement = Math.min(0.8, match.crowdExcitement + 0.35);
+      match.crowdExcitement = Math.min(0.85, match.crowdExcitement + 0.35);
       if (audio) audio.playKick(1.0);
     }
     if (ev.type === 'woodwork' && audio) audio.playWoodwork();
@@ -69,12 +71,13 @@ export function handleMatchEvents(match, events, audio, onKickoffReset) {
       match.goalBanner = {
         team: ev.scoringTeam,
         clubShort: club.short,
-        scorer: match.activeShotRecord ? match.activeShotRecord.scorer : '#9 Torrance',
-        peakZ: match.activeShotRecord ? match.activeShotRecord.peakZ : 2.3,
-        curlDeg: match.activeShotRecord ? match.activeShotRecord.curlDeg : 32,
+        scorer: match.activeShotRecord ? match.activeShotRecord.scorer : '#10 FENWICK',
+        minute: Math.max(1, Math.floor(match.clockMinutes)),
+        peakZ: match.activeShotRecord ? match.activeShotRecord.peakZ : 2.4,
+        curlDeg: match.activeShotRecord ? match.activeShotRecord.curlDeg : 34,
         chain: match.activeShotRecord ? match.activeShotRecord.chain : 3,
       };
-      spawnGoalConfetti(match, ev.scoringTeam);
+      spawnGoalConfetti(match, ev.scoringTeam, false);
 
       if (audio) {
         audio.playNetSwish();
@@ -92,42 +95,28 @@ export function handleMatchEvents(match, events, audio, onKickoffReset) {
   }
 }
 
-export function spawnGoalConfetti(match, team) {
-  const palette =
-    team === 0
+export function spawnGoalConfetti(match, team, isTrophy = false) {
+  const palette = isTrophy
+    ? ['#f8c642', '#fff4cc', '#e64533', '#ffffff', '#ffd966', '#f79f44']
+    : team === 0
       ? ['#e64533', '#f7eedc', '#f5be48', '#ff7b52', '#fff7e8']
       : ['#224ea1', '#ebbd4b', '#e2ecff', '#5d92eb', '#fff7e8'];
   match.confetti = [];
-  // Keep ticker-tape clustered along stadium terraces & goal wings (never over ad boards!)
-  for (let i = 0; i < 126; i++) {
-    const band = i % 4;
-    let x = ((i * 79) % 1180) + 50;
-    let y = 78 + ((i * 19) % 44);
-    let vx = (((i * 17) % 9) - 4) * 14;
-    let vy = 12 + (i % 24);
-    if (band === 1) {
-      y = 696 + ((i * 13) % 42);
-      vy = -(16 + (i % 26));
-    } else if (band === 2) {
-      x = 12 + ((i * 11) % 66);
-      y = 148 + ((i * 41) % 510);
-      vx = 22 + (i % 34);
-      vy = (((i * 7) % 9) - 4) * 12;
-    } else if (band === 3) {
-      x = 1196 + ((i * 13) % 72);
-      y = 148 + ((i * 37) % 510);
-      vx = -(22 + (i % 34));
-      vy = (((i * 11) % 9) - 4) * 12;
-    }
+  const count = isTrophy ? 140 : 135;
+  for (let i = 0; i < count; i++) {
+    const x = ((i * 89 + (i % 7) * 31) % 1240) + 20;
+    const y = isTrophy ? 36 + ((i * 37) % 305) : 64 + ((i * 53) % 520);
+    const vx = (((i * 19) % 11) - 5) * 18;
+    const vy = isTrophy ? 16 + (i % 26) : 12 + (i % 30);
     match.confetti.push({
       x,
       y,
       vx,
       vy,
-      rot: i * 0.43,
-      vrot: ((i % 7) - 3) * 2.2,
-      w: 9 + (i % 6),
-      h: 4.5 + (i % 4),
+      rot: i * 0.47,
+      vrot: ((i % 9) - 4) * 2.6,
+      w: 8 + (i % 7),
+      h: 4 + (i % 4),
       color: palette[i % palette.length],
     });
   }
@@ -137,8 +126,9 @@ export function updateConfetti(match, dt) {
   for (const c of match.confetti) {
     c.x += c.vx * dt;
     c.y += c.vy * dt;
-    c.vy += 12 * dt;
+    c.vy += 10 * dt;
     c.rot += c.vrot * dt;
+    if (c.y > 820) c.y = 40;
   }
 }
 

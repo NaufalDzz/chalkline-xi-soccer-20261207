@@ -1,10 +1,12 @@
-// Unified keyboard + mouse controller with canvas UI hitbox routing for formations,
-// 65' Touchline Tactical Decision Cards, Tactics/Cup modal, and Full-Time Rematch.
+// Unified keyboard + mouse controller with 3D ground ray-casting aim, canvas hitbox
+// routing for 4 live formations, 65' Touchline Gamble cards, player switch (Q/Tab),
+// stadium venue cycling (V), and Full-Time Rematch (R).
 
 import { applyTouchlineChoice } from './data/cup-dilemmas.js';
-import { getPitchViewport } from './render/pitch-chalk.js';
+import { STADIUMS } from './data/stadiums.js';
+import { unprojectGround } from './render/camera-3d.js';
 
-export function createInputController(canvas, getMatch, onRematch, audio) {
+export function createInputController(canvas, getMatch, getCamera, onRematch, audio) {
   const keys = new Set();
   const state = {
     moveX: 0,
@@ -12,6 +14,7 @@ export function createInputController(canvas, getMatch, onRematch, audio) {
     shootHeld: false,
     passPressed: false,
     press: false,
+    switchRequested: false,
     formationRequest: null,
     aimWorldX: 90,
     aimWorldY: 34,
@@ -42,7 +45,7 @@ export function createInputController(canvas, getMatch, onRematch, audio) {
 
   function handleHitbox(match, hitId) {
     if (hitId === 'open-tactics') {
-      match.phase = match.phase === 'tactics' ? 'play' : 'tactics';
+      match.phase = match.phase === 'tactics' || match.phase === 'dilemma' ? 'play' : 'tactics';
       return true;
     }
     if (hitId === 'close-tactics') {
@@ -68,13 +71,15 @@ export function createInputController(canvas, getMatch, onRematch, audio) {
     const match = getMatch();
     if (audio) audio.unlock();
 
-    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.code)) {
+    if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.code)) {
       ev.preventDefault();
     }
 
     if (ev.code === 'Digit1') state.formationRequest = 0;
     if (ev.code === 'Digit2') state.formationRequest = 1;
     if (ev.code === 'Digit3') state.formationRequest = 2;
+    if (ev.code === 'Digit4') state.formationRequest = 3;
+
     if (ev.code === 'KeyP') {
       match.phase = match.phase === 'tactics' || match.phase === 'dilemma' ? 'play' : 'tactics';
       return;
@@ -87,12 +92,21 @@ export function createInputController(canvas, getMatch, onRematch, audio) {
       audio.toggleMute();
       return;
     }
+    if (ev.code === 'KeyV') {
+      const idx = STADIUMS.findIndex((s) => s.id === match.stadium.id);
+      match.stadium = STADIUMS[(idx + 1) % STADIUMS.length];
+      return;
+    }
 
-    // Quick keyboard selection for 65' Touchline Decision Cards (A / B / C)
     if (match.phase === 'dilemma' || match.phase === 'tactics') {
       if (ev.code === 'KeyA') applyTouchlineChoice(match, 0);
       if (ev.code === 'KeyB') applyTouchlineChoice(match, 1);
       if (ev.code === 'KeyC') applyTouchlineChoice(match, 2);
+      return;
+    }
+
+    if (ev.code === 'KeyQ' || ev.code === 'Tab') {
+      state.switchRequested = true;
       return;
     }
 
@@ -111,9 +125,10 @@ export function createInputController(canvas, getMatch, onRematch, audio) {
   });
 
   canvas.addEventListener('mousemove', (ev) => {
+    const cam = getCamera();
+    if (!cam) return;
     const pt = toLogicalCoords(ev);
-    const vp = getPitchViewport();
-    const w = vp.toWorld(pt.x, pt.y);
+    const w = unprojectGround(pt.x, pt.y, cam);
     state.aimWorldX = w.x;
     state.aimWorldY = w.y;
     state.pointerActive = true;
@@ -124,7 +139,6 @@ export function createInputController(canvas, getMatch, onRematch, audio) {
     if (audio) audio.unlock();
     const pt = toLogicalCoords(ev);
 
-    // Check UI hitboxes first
     for (const box of match.uiHitboxes || []) {
       if (pt.x >= box.x && pt.x <= box.x + box.w && pt.y >= box.y && pt.y <= box.y + box.h) {
         if (handleHitbox(match, box.id)) return;
